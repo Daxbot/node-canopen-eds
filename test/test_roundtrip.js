@@ -289,3 +289,22 @@ describe('StringLengthMin', function () {
         expect(serializeEds(model)).to.not.contain('StringLengthMin');
     });
 });
+
+describe('Eds#model', function () {
+    it('gives the live model that serializeEds takes', function () {
+        const { Eds } = require('..');
+        const eds = new Eds({ vendorName: 'Test Vendor', lssSupported: true });
+        const model = eds.model;
+
+        expect(model).to.have.keys(
+            'fileInfo', 'deviceInfo', 'dummyUsage', 'comments', 'objects');
+        expect(model.deviceInfo.vendorName).to.equal('Test Vendor');
+        expect(model.deviceInfo.lssSupported).to.equal(true);
+        expect(model.objects[0x1018]).to.not.equal(undefined);
+
+        model.deviceInfo.productName = 'Changed';
+        expect(eds.productName).to.equal('Changed');
+        expect(parseEds(serializeEds(model)).deviceInfo.productName)
+            .to.equal('Changed');
+    });
+});

@@ -363,6 +363,17 @@ class Eds {
         return eds;
     }
 
+    /**
+     * The plain model object: fileInfo, deviceInfo, dummyUsage, comments and
+     * objects. This is the shape that parseEds returns and that serializeEds
+     * takes. It is the live model, not a copy, so a change to it changes this
+     * Eds.
+     * @type {object}
+     */
+    get model() {
+        return this._model;
+    }
+
     // ─── I/O ──────────────────────────────────────────────────────────────────
 
     /**
