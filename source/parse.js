@@ -9,7 +9,7 @@
 const { parse: parseIni } = require('ini');
 const { ObjectType, AccessType } = require('./types');
 
-/** @import { EdsEntry, EdsFileInfo, EdsDeviceInfo, EdsModel } from './types' */
+/** @import { EdsEntry, EdsFileInfo, EdsDeviceInfo, EdsDeviceComissioning, EdsModel } from './types' */
 
 // ─── INI helpers ──────────────────────────────────────────────────────────────
 
@@ -43,23 +43,34 @@ function _parseEdsIni(text) {
 // ─── Value coercion helpers ───────────────────────────────────────────────────
 
 /**
- * Parse a decimal or 0x-prefixed hex string to number, or return undefined. @private
+ * Parse an integer value to a number, or return undefined.
+ *
+ * CiA 306 permits a decimal, a hexadecimal (0x prefix) or an octal (leading
+ * 0) number, for example 10, 0xA and 012.
  * @param {string|number|null|undefined} s
  * @returns {number|undefined}
+ * @see CiA306 "Entry value interpretation" (§4.3)
+ * @private
  */
 function _parseNum(s) {
     if (s === undefined || s === null || s === '') {
         return undefined;
     }
     const str = String(s).trim();
-    if (/^0x/i.test(str)) {
-        return parseInt(str, 16);
+    const match = str.match(/^([+-]?)(0x[0-9a-f]+|0[0-7]+)$/i);
+    if (match) {
+        const sign = match[1] === '-' ? -1 : 1;
+        const digits = match[2];
+        const radix = /^0x/i.test(digits) ? 16 : 8;
+        return sign * parseInt(digits.replace(/^0x/i, ''), radix);
     }
     return parseInt(str, 10);
 }
 
 /**
- * Parse a "0"/"1"/true/false value to boolean. @private
+ * Parse a Boolean value. CiA 306 writes a Boolean as an integer, 0 for
+ * false and any other value for true, in any integer form (1, 0x1, 01).
+ * The text "true" and "false" is also accepted. @private
  * @param {string|boolean|null|undefined} s
  * @returns {boolean|undefined}
  */
@@ -70,7 +81,28 @@ function _parseBool(s) {
     if (typeof s === 'boolean') {
         return s;
     }
-    return String(s).trim() === '1';
+    const str = String(s).trim().toLowerCase();
+    if (str === 'true') {
+        return true;
+    }
+    if (str === 'false' || str === '') {
+        return false;
+    }
+    const n = _parseNum(str);
+    return n !== undefined && !isNaN(n) && n !== 0;
+}
+
+/**
+ * Return a value as text, or undefined if it is missing. The ini parser
+ * gives a boolean for the text "true" and "false". @private
+ * @param {string|boolean|null|undefined} s
+ * @returns {string|undefined}
+ */
+function _parseText(s) {
+    if (s === undefined || s === null) {
+        return undefined;
+    }
+    return String(s);
 }
 
 // ─── Section parsers ──────────────────────────────────────────────────────────
@@ -94,6 +126,22 @@ function _parseEntry(section) {
         objFlags:      _parseNum(section['objflags']),
         compactSubObj: _parseBool(section['compactsubobj']),
     };
+
+    // DCF value (CiA 306 §5.3.1), and the python-canopen keys for the scale
+    // factor, the unit and the description. Add each one only if the file
+    // has it, so that an EDS model does not get new keys.
+    const optional = {
+        parameterValue: section['parametervalue'],
+        factor:         section['factor'],
+        unit:           section['unit'],
+        description:    section['description'],
+    };
+    for (const [key, value] of Object.entries(optional)) {
+        const text = _parseText(value);
+        if (text !== undefined) {
+            entry[key] = text;
+        }
+    }
 
     // CANopenNode storage group (the ;StorageLocation comment, un-commented above).
     // Keep the model convention used by XDD parse: omit the default 'RAM'.
@@ -187,8 +235,38 @@ function _parseDeviceInfo(sections) {
         groupMessaging:           _parseBool(s['groupmessaging']),
         nrOfRXPDO:                _parseNum(s['nrofrxpdo'])               ?? 0,
         nrOfTXPDO:                _parseNum(s['nroftxpdo'])               ?? 0,
-        lssSupported:             _parseBool(s['lsssupported']),
+        lssSupported:             _parseBool(s['lss_supported'] ?? s['lsssupported']),
     };
+}
+
+/**
+ * Parse the DeviceComissioning section of a DCF file.
+ * @param {Record<string, Record<string, string>>} sections
+ * @returns {EdsDeviceComissioning|undefined} the section, or undefined if
+ * the file has none.
+ * @see CiA306 "Device Commissioning" (§5.3.3)
+ * @private
+ */
+function _parseDeviceComissioning(sections) {
+    const s = sections['devicecomissioning'];
+    if (!s) {
+        return undefined;
+    }
+    const out = {
+        nodeId:          _parseNum(s['nodeid']),
+        nodeName:        _parseText(s['nodename']),
+        baudrate:        _parseNum(s['baudrate']),
+        netNumber:       _parseNum(s['netnumber']),
+        networkName:     _parseText(s['networkname']),
+        canopenManager:  _parseBool(s['canopenmanager']),
+        lssSerialNumber: _parseNum(s['lss_serialnumber']),
+    };
+    for (const [key, value] of Object.entries(out)) {
+        if (value === undefined || (typeof value === 'number' && isNaN(value))) {
+            delete out[key];
+        }
+    }
+    return out;
 }
 
 /**
@@ -287,7 +365,12 @@ function parseEds(text) {
         objects[index] = entry;
     }
 
-    return { fileInfo, deviceInfo, dummyUsage, comments, objects };
+    const model = { fileInfo, deviceInfo, dummyUsage, comments, objects };
+    const deviceComissioning = _parseDeviceComissioning(sections);
+    if (deviceComissioning) {
+        model.deviceComissioning = deviceComissioning;
+    }
+    return model;
 }
 
 module.exports = { parseEds };

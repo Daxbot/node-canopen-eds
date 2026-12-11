@@ -269,8 +269,8 @@ function _range(dataType) {
 }
 
 /**
- * Parse an integer as an EDS file writes it: decimal, 0x-prefixed hex, or a
- * sum of these with one $NODEID term. $NODEID counts as 0.
+ * Parse an integer as an EDS file writes it: decimal, 0x-prefixed hex, octal
+ * (leading 0), or a sum of these with one $NODEID term. $NODEID counts as 0.
  * @param {string|number|undefined} raw
  * @returns {bigint|null} null if raw is empty or not a valid integer.
  * @private
@@ -292,6 +292,10 @@ function _parseInteger(raw) {
         } else if (/^-?0x[0-9a-f]+$/i.test(term)) {
             const negative = term.startsWith('-');
             const value = BigInt(term.replace('-', ''));
+            sum += negative ? -value : value;
+        } else if (/^-?0[0-7]+$/.test(term)) {
+            const negative = term.startsWith('-');
+            const value = BigInt('0o' + term.replace('-', '').slice(1));
             sum += negative ? -value : value;
         } else if (/^-?\d+$/.test(term)) {
             sum += BigInt(term);

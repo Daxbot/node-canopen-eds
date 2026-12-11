@@ -194,6 +194,12 @@ const DataType = {
  * @property {string} [storageLocation] - CANopenNode storage group. No value
  * means RAM.
  * @property {number} [stringLength] - CANopenNode minimum string length.
+ * @property {string} [parameterValue] - value of the object in a DCF file.
+ * @property {string} [factor] - scale factor. CiA 306 has no key for it.
+ * The key Factor is the one that python-canopen uses.
+ * @property {string} [unit] - unit of the value (python-canopen key Unit).
+ * @property {string} [description] - description of the object
+ * (python-canopen key Description).
  * @property {Record<number, EdsEntry>} [subObjects] - sub-objects by
  * sub-index. Only DEFSTRUCT, ARRAY and RECORD have them.
  * @see CiA306 "Object descriptions" (§4.6.3)
@@ -255,6 +261,24 @@ const DataType = {
  * 0 as the value.
  * @property {string[]} comments - lines of the Comments section.
  * @property {Record<number, EdsEntry>} objects - objects by index.
+ * @property {EdsDeviceComissioning} [deviceComissioning] - DeviceComissioning
+ * section of a DCF file. An EDS file has none.
+ */
+
+/**
+ * The DeviceComissioning section of a DCF file. The section name has the
+ * spelling of CiA 306. The parser sets only the keys that the file has.
+ * @typedef {object} EdsDeviceComissioning
+ * @property {number} [nodeId] - node-ID of the device.
+ * @property {string} [nodeName] - name of the node.
+ * @property {number} [baudrate] - bit rate in kbit/s.
+ * @property {number} [netNumber] - number of the network.
+ * @property {string} [networkName] - name of the network.
+ * @property {boolean} [canopenManager] - true if the device is the CANopen
+ * manager.
+ * @property {number} [lssSerialNumber] - serial number (object 0x1018
+ * sub-index 4).
+ * @see CiA306 "Device Commissioning" (§5.3.3)
  */
 
 /**

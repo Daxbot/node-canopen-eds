@@ -8,6 +8,7 @@
  * @typedef {import('./source/types').EdsModel} EdsModel
  * @typedef {import('./source/types').EdsFileInfo} EdsFileInfo
  * @typedef {import('./source/types').EdsDeviceInfo} EdsDeviceInfo
+ * @typedef {import('./source/types').EdsDeviceComissioning} EdsDeviceComissioning
  * @typedef {import('./source/types').EdsEntry} EdsEntry
  * @typedef {import('./source/eds').EdsInfo} EdsInfo
  * @typedef {import('./source/eds').ErrorRegisterFlags} ErrorRegisterFlags

@@ -42,7 +42,14 @@ function parseMappingValue(rawValue) {
         return null;
     }
     const s = String(rawValue).trim();
-    const v = /^0x/i.test(s) ? parseInt(s, 16) : parseInt(s, 10);
+    let v;
+    if (/^0x/i.test(s)) {
+        v = parseInt(s, 16);
+    } else if (/^0[0-7]+$/.test(s)) {
+        v = parseInt(s, 8);  // CiA 306 octal form
+    } else {
+        v = parseInt(s, 10);
+    }
     if (isNaN(v) || v === 0) {
         return null;
     }
@@ -280,7 +287,14 @@ function _parseMappingValue(rawValue) {
         return null;
     }
     const s = String(rawValue).trim();
-    const v = /^0x/i.test(s) ? parseInt(s, 16) : parseInt(s, 10);
+    let v;
+    if (/^0x/i.test(s)) {
+        v = parseInt(s, 16);
+    } else if (/^0[0-7]+$/.test(s)) {
+        v = parseInt(s, 8);  // CiA 306 octal form
+    } else {
+        v = parseInt(s, 10);
+    }
     if (isNaN(v) || v === 0) {
         return null;
     }

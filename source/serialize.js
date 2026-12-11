@@ -8,7 +8,7 @@
 
 const { ObjectType } = require('./types');
 
-/** @import { EdsEntry, EdsFileInfo, EdsDeviceInfo, EdsModel } from './types' */
+/** @import { EdsEntry, EdsFileInfo, EdsDeviceInfo, EdsDeviceComissioning, EdsModel } from './types' */
 
 const EOL = '\r\n';
 
@@ -140,8 +140,45 @@ function _writeDeviceInfo(deviceInfo) {
  */
 function _writeDummyUsage(dummyUsage) {
     const rows = ['[DummyUsage]'];
-    for (const [k, v] of Object.entries(dummyUsage || {})) {
+    let entries = Object.entries(dummyUsage || {});
+    // CiA 306 gives the keys Dummy0001 to Dummy0007. Some tools fail on an
+    // empty section, so write each key as 0 (not supported) when the model
+    // has none.
+    if (entries.length === 0) {
+        entries = Array.from({ length: 7 }, (_, i) => [`Dummy000${i + 1}`, false]);
+    }
+    for (const [k, v] of entries) {
         rows.push(`${k}=${_boolNum(v)}`);
+    }
+    return rows.join(EOL);
+}
+
+/**
+ * Write the DeviceComissioning section of a DCF file.
+ * @param {EdsDeviceComissioning|undefined} commissioning
+ * @returns {string|null} the section, or null if the model has none.
+ * @see CiA306 "Device Commissioning" (§5.3.3)
+ * @private
+ */
+function _writeDeviceComissioning(commissioning) {
+    if (!commissioning) {
+        return null;
+    }
+    const keys = [
+        ['NodeID', commissioning.nodeId],
+        ['NodeName', commissioning.nodeName],
+        ['Baudrate', commissioning.baudrate],
+        ['NetNumber', commissioning.netNumber],
+        ['NetworkName', commissioning.networkName],
+        ['CANopenManager', commissioning.canopenManager === undefined
+            ? undefined : _boolNum(commissioning.canopenManager)],
+        ['LSS_SerialNumber', commissioning.lssSerialNumber],
+    ];
+    const rows = ['[DeviceComissioning]'];
+    for (const [key, value] of keys) {
+        if (value !== undefined && value !== null) {
+            rows.push(`${key}=${value}`);
+        }
     }
     return rows.join(EOL);
 }
@@ -202,6 +239,11 @@ function _writeEntrySection(hexKey, entry) {
         rows.push(`DefaultValue=${entry.defaultValue ?? ''}`);
     }
 
+    // DCF value (CiA 306 §5.3.1).
+    if (entry.parameterValue !== undefined && entry.parameterValue !== null) {
+        rows.push(`ParameterValue=${entry.parameterValue}`);
+    }
+
     // CANopenNode minimum string length, encoded as a non-standard comment
     // like ;StorageLocation (CO_stringLengthMin in XDD).
     if (entry.stringLength !== undefined && entry.stringLength !== null && entry.stringLength !== '') {
@@ -226,6 +268,18 @@ function _writeEntrySection(hexKey, entry) {
 
     if (entry.compactSubObj !== undefined) {
         rows.push(`CompactSubObj=${_boolNum(entry.compactSubObj)}`);
+    }
+
+    // Keys that CiA 306 does not define, in the form that python-canopen
+    // reads and writes.
+    for (const [key, value] of [
+        ['Factor', entry.factor],
+        ['Unit', entry.unit],
+        ['Description', entry.description],
+    ]) {
+        if (value !== undefined && value !== null && value !== '') {
+            rows.push(`${key}=${value}`);
+        }
     }
 
     return rows.join(EOL);
@@ -270,7 +324,7 @@ function _writeObjectSection(idx, entry) {
  * @returns {string} EDS file content (CRLF line endings, per CiA 306).
  */
 function serializeEds(model) {
-    const { fileInfo, deviceInfo, dummyUsage, comments, objects } = model;
+    const { fileInfo, deviceInfo, dummyUsage, comments, objects, deviceComissioning } = model;
 
     const sortedIndices = Object.keys(objects)
         .map(Number)
@@ -286,10 +340,11 @@ function serializeEds(model) {
     const sections = [
         _writeFileInfo(fileInfo),
         _writeDeviceInfo(deviceInfo),
+        _writeDeviceComissioning(deviceComissioning),
         _writeDummyUsage(dummyUsage),
         _writeComments(comments),
         _writeObjectList('MandatoryObjects', mandatory),
-    ];
+    ].filter(section => section !== null);
 
     for (const idx of mandatory)    {
         sections.push(_writeObjectSection(idx, objects[idx]));

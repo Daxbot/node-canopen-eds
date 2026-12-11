@@ -308,3 +308,102 @@ describe('Eds#model', function () {
             .to.equal('Changed');
     });
 });
+
+describe('CiA 306 value forms', function () {
+    /**
+     * Make an EDS text with one manufacturer object.
+     * @param {string[]} deviceInfo - extra DeviceInfo lines.
+     * @param {string[]} object - lines of the [2000] section.
+     * @param {string[]} [extra] - extra sections.
+     * @returns {string} EDS text.
+     */
+    function edsText(deviceInfo, object, extra = []) {
+        return [
+            '[DeviceInfo]', ...deviceInfo, '',
+            '[ManufacturerObjects]', 'SupportedObjects=1', '1=0x2000', '',
+            '[2000]', 'ParameterName=Test', 'ObjectType=0x7', 'DataType=0x0007',
+            'AccessType=rw', ...object, '',
+            ...extra,
+        ].join('\r\n');
+    }
+
+    it('reads a Boolean in each integer form', function () {
+        const model = parseEds(edsText(
+            ['BaudRate_500=0x1', 'BaudRate_250=0x0', 'SimpleBootUpSlave=01', 'BaudRate_125=1'],
+            ['PDOMapping=0x1']));
+
+        expect(model.deviceInfo.baudRate500).to.equal(true);
+        expect(model.deviceInfo.baudRate250).to.equal(false);
+        expect(model.deviceInfo.simpleBootUpSlave).to.equal(true);
+        expect(model.deviceInfo.baudRate125).to.equal(true);
+        expect(model.objects[0x2000].pdoMapping).to.equal(true);
+    });
+
+    it('reads an octal integer', function () {
+        const model = parseEds(edsText(['NrOfRXPDO=012'], ['ObjFlags=03']));
+        expect(model.deviceInfo.nrOfRXPDO).to.equal(10);
+        expect(model.objects[0x2000].objFlags).to.equal(3);
+    });
+
+    it('keeps LSS_Supported through a round trip', function () {
+        const model = parseEds(edsText(['LSS_Supported=1'], []));
+        expect(model.deviceInfo.lssSupported).to.equal(true);
+        expect(parseEds(serializeEds(model)).deviceInfo.lssSupported)
+            .to.equal(true);
+    });
+
+    it('keeps Factor, Unit, Description and ParameterValue', function () {
+        const model = parseEds(edsText([], [
+            'DefaultValue=0', 'ParameterValue=0x10', 'Factor=0.1',
+            'Unit=mV', 'Description=Supply voltage']));
+        const entry = model.objects[0x2000];
+
+        expect(entry.parameterValue).to.equal('0x10');
+        expect(entry.factor).to.equal('0.1');
+        expect(entry.unit).to.equal('mV');
+        expect(entry.description).to.equal('Supply voltage');
+
+        const again = parseEds(serializeEds(model)).objects[0x2000];
+        expect(again.parameterValue).to.equal('0x10');
+        expect(again.factor).to.equal('0.1');
+        expect(again.unit).to.equal('mV');
+        expect(again.description).to.equal('Supply voltage');
+    });
+
+    it('does not add the DCF keys to an EDS entry', function () {
+        const entry = parseEds(edsText([], ['DefaultValue=0'])).objects[0x2000];
+        expect(entry).to.not.have.any.keys(
+            'parameterValue', 'factor', 'unit', 'description');
+    });
+
+    it('keeps the DeviceComissioning section of a DCF', function () {
+        const model = parseEds(edsText([], ['DefaultValue=0'], [
+            '[DeviceComissioning]', 'NodeID=0x0A', 'NodeName=Node A',
+            'Baudrate=500', 'CANopenManager=0', 'LSS_SerialNumber=1234']));
+
+        const expected = {
+            nodeId: 10,
+            nodeName: 'Node A',
+            baudrate: 500,
+            canopenManager: false,
+            lssSerialNumber: 1234,
+        };
+        expect(model.deviceComissioning).to.deep.equal(expected);
+        expect(parseEds(serializeEds(model)).deviceComissioning)
+            .to.deep.equal(expected);
+    });
+
+    it('has no DeviceComissioning section for an EDS', function () {
+        const model = parseEds(edsText([], ['DefaultValue=0']));
+        expect(model).to.not.have.property('deviceComissioning');
+        expect(serializeEds(model)).to.not.include('[DeviceComissioning]');
+    });
+
+    it('writes Dummy0001 to Dummy0007 for an empty DummyUsage', function () {
+        const text = serializeEds(createEmptyEds());
+        for (let i = 1; i <= 7; i++) {
+            expect(text).to.include(`Dummy000${i}=0`);
+        }
+        expect(Object.keys(parseEds(text).dummyUsage)).to.have.length(7);
+    });
+});
