@@ -1,6 +1,6 @@
 {
   "name": "canopen-eds",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Browser-compatible CANopen EDS (Electronic Data Sheet) parse and serialize",
   "main": "index.js",
   "types": "types/index.d.ts",
