@@ -4,6 +4,20 @@
  * @copyright 2026 Daxbot
  */
 
+/**
+ * @typedef {import('./source/types').EdsModel} EdsModel
+ * @typedef {import('./source/types').EdsFileInfo} EdsFileInfo
+ * @typedef {import('./source/types').EdsDeviceInfo} EdsDeviceInfo
+ * @typedef {import('./source/types').EdsEntry} EdsEntry
+ * @typedef {import('./source/eds').EdsInfo} EdsInfo
+ * @typedef {import('./source/eds').ErrorRegisterFlags} ErrorRegisterFlags
+ * @typedef {import('./source/eds').PdoData} PdoData
+ * @typedef {import('./source/eds').PdoParameter} PdoParameter
+ * @typedef {import('./source/pdo').ModelPdo} ModelPdo
+ * @typedef {import('./source/pdo').PdoMappingValue} PdoMappingValue
+ * @typedef {import('./source/validate').Finding} Finding
+ */
+
 const { parseEds }    = require('./source/parse');
 const { serializeEds } = require('./source/serialize');
 const {

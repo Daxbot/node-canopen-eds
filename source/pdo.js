@@ -6,11 +6,36 @@
 
 const { ObjectType, DataType, AccessType, dataTypeSize } = require('./types');
 
+/** @import { EdsEntry } from './types' */
+
+/**
+ * One mapped object of a PDO, as a mapping parameter gives it.
+ * @typedef {object} PdoMappingValue
+ * @property {number} index - index of the mapped object.
+ * @property {number} subIndex - sub-index of the mapped object.
+ * @property {number} bits - length of the mapped data in bits.
+ */
+
+/**
+ * One PDO of an EDS model, as getTxPdos and getRxPdos return it.
+ * @typedef {object} ModelPdo
+ * @property {number} id - PDO number [1-512].
+ * @property {number} commIndex - index of the communication parameter.
+ * @property {number} mappingIndex - index of the mapping parameter.
+ * @property {number} cobId - 11-bit COB-ID. A $NODEID term counts as 0.
+ * @property {boolean} disabled - true if bit 31 of the COB-ID is set.
+ * @property {number} transmissionType - transmission type (default 254).
+ * @property {number} inhibitTime - inhibit time in multiples of 100 μs.
+ * @property {number} eventTimer - event timer in ms.
+ * @property {number} syncStart - SYNC start value.
+ * @property {PdoMappingValue[]} mappings - mapped objects (maximum 8).
+ */
+
 /**
  * Parse a 32-bit PDO mapping value into its components.
  * Format: [index:16][subIndex:8][bits:8]
- * @param {string|number} rawValue
- * @returns {{ index: number, subIndex: number, bits: number }|null}
+ * @param {string|number|null|undefined} rawValue
+ * @returns {PdoMappingValue|null} null if the value is empty, zero or not a number.
  */
 function parseMappingValue(rawValue) {
     if (rawValue === undefined || rawValue === null || rawValue === '') {
@@ -42,7 +67,7 @@ function buildMappingValue(index, subIndex, bits) {
 
 /**
  * Return all VAR entries (and sub-entries) with pdoMapping=true.
- * @param {object} objects - EdsModel objects dictionary
+ * @param {Record<number, EdsEntry>} objects - EdsModel objects dictionary
  * @returns {Array<{ index: number, subIndex: number, name: string, dataType: number, bits: number }>}
  */
 function getPdoMappableObjects(objects) {
@@ -78,8 +103,8 @@ function getPdoMappableObjects(objects) {
 
 /**
  * Parse all TX PDO entries from an object dictionary.
- * @param {object} objects
- * @returns {Array}
+ * @param {Record<number, EdsEntry>} objects
+ * @returns {ModelPdo[]}
  */
 function getTxPdos(objects) {
     return _parsePdos(objects, 0x1800, 0x1A00);
@@ -87,8 +112,8 @@ function getTxPdos(objects) {
 
 /**
  * Parse all RX PDO entries from an object dictionary.
- * @param {object} objects
- * @returns {Array}
+ * @param {Record<number, EdsEntry>} objects
+ * @returns {ModelPdo[]}
  */
 function getRxPdos(objects) {
     return _parsePdos(objects, 0x1400, 0x1600);
@@ -97,10 +122,10 @@ function getRxPdos(objects) {
 /**
  * Write PDO communication parameters and mappings back to the object dictionary.
  * Returns a new objects dictionary (does not mutate the input).
- * @param {object} objects
- * @param {object} pdo
- * @param {boolean} isRx
- * @returns {object}
+ * @param {Record<number, EdsEntry>} objects
+ * @param {ModelPdo} pdo
+ * @param {boolean} isRx - true for an RPDO, false for a TPDO.
+ * @returns {Record<number, EdsEntry>}
  */
 function writePdoToObjects(objects, pdo, isRx) {
     const commBase = isRx ? 0x1400 : 0x1800;
@@ -192,9 +217,9 @@ function writePdoToObjects(objects, pdo, isRx) {
 /**
  * Add a new PDO, allocating the next free communication/mapping slot.
  * Returns a new objects dictionary.
- * @param {object} objects
- * @param {boolean} isRx
- * @returns {object}
+ * @param {Record<number, EdsEntry>} objects
+ * @param {boolean} isRx - true for an RPDO, false for a TPDO.
+ * @returns {Record<number, EdsEntry>}
  */
 function addNewPdo(objects, isRx) {
     const commBase = isRx ? 0x1400 : 0x1800;
@@ -221,10 +246,10 @@ function addNewPdo(objects, isRx) {
 /**
  * Remove a PDO's communication and mapping objects from the dictionary.
  * Returns a new objects dictionary.
- * @param {object} objects
- * @param {number} pdoId
- * @param {boolean} isRx
- * @returns {object}
+ * @param {Record<number, EdsEntry>} objects
+ * @param {number} pdoId - PDO number [1-512].
+ * @param {boolean} isRx - true for an RPDO, false for a TPDO.
+ * @returns {Record<number, EdsEntry>}
  */
 function deletePdo(objects, pdoId, isRx) {
     const commBase = isRx ? 0x1400 : 0x1800;
@@ -238,7 +263,7 @@ function deletePdo(objects, pdoId, isRx) {
 
 /**
  * Return the total number of bits used by a set of PDO mappings.
- * @param {Array} mappings
+ * @param {Array<{ bits?: number }>} [mappings]
  * @returns {number}
  */
 function getMappingBitUsage(mappings) {
@@ -247,7 +272,8 @@ function getMappingBitUsage(mappings) {
 
 /**
  *
- * @param rawValue
+ * @param {string|number|null|undefined} rawValue
+ * @returns {PdoMappingValue|null}
  */
 function _parseMappingValue(rawValue) {
     if (rawValue === undefined || rawValue === null || rawValue === '') {
@@ -267,9 +293,10 @@ function _parseMappingValue(rawValue) {
 
 /**
  *
- * @param objects
- * @param commBase
- * @param mappingBase
+ * @param {Record<number, EdsEntry>} objects
+ * @param {number} commBase
+ * @param {number} mappingBase
+ * @returns {ModelPdo[]}
  */
 function _parsePdos(objects, commBase, mappingBase) {
     const pdos = [];
@@ -328,10 +355,11 @@ function _parsePdos(objects, commBase, mappingBase) {
 
 /**
  *
- * @param name
- * @param dt
- * @param ac
- * @param defVal
+ * @param {string} name
+ * @param {DataType} dt
+ * @param {AccessType} ac
+ * @param {string|number} defVal
+ * @returns {EdsEntry}
  */
 function _makeVar(name, dt, ac, defVal) {
     return {
@@ -347,7 +375,7 @@ function _makeVar(name, dt, ac, defVal) {
 /**
  * Parse a value as an EDS file writes it: decimal, 0x-prefixed hex, or a sum
  * of these with one $NODEID term (e.g. '$NODEID+0x180'). $NODEID counts as 0.
- * @param {string|number} raw
+ * @param {string|number|null|undefined} raw
  * @returns {number} NaN if raw is not a valid value.
  */
 function _parseNumber(raw) {
@@ -383,12 +411,12 @@ function _parseNumberOr(raw, fallback) {
  * Write one PDO sub-object. An existing sub-object keeps its name, access
  * type, and other attributes, and keeps its value text if the value is the
  * same. The template (name, dt, ac) applies only to a new sub-object.
- * @param {object} subs - sub-objects to write into
- * @param {object} oldSubs - sub-objects before the write
+ * @param {Record<number, EdsEntry>} subs - sub-objects to write into
+ * @param {Record<number, EdsEntry>} oldSubs - sub-objects before the write
  * @param {number} subIdx
  * @param {string} name
- * @param {number} dt
- * @param {string} ac
+ * @param {DataType} dt
+ * @param {AccessType} ac
  * @param {string|number} value
  */
 function _setVar(subs, oldSubs, subIdx, name, dt, ac, value) {

@@ -6,14 +6,16 @@
 
 const { ObjectType, DataType, AccessType } = require('./types');
 
+/** @import { EdsEntry, EdsModel } from './types' */
+
 /**
  * Create a VAR entry for the DS301 profile template.
  * @param {string} parameterName
- * @param {number} dataType
- * @param {string} accessType
+ * @param {DataType} dataType
+ * @param {AccessType} accessType
  * @param {string} defaultValue
- * @param {object} [extra] - Extra fields such as pdoMapping or storageLocation.
- * @returns {object}
+ * @param {Partial<EdsEntry>} [extra] - Extra fields such as pdoMapping or storageLocation.
+ * @returns {EdsEntry}
  */
 function _var(parameterName, dataType, accessType, defaultValue, extra = {}) {
     return {
@@ -30,10 +32,10 @@ function _var(parameterName, dataType, accessType, defaultValue, extra = {}) {
 /**
  * Create an ARRAY or RECORD entry for the DS301 profile template.
  * @param {string} parameterName
- * @param {number} objectType
- * @param {Array<[number, object]>} subs - [subIndex, entry] pairs.
+ * @param {ObjectType} objectType
+ * @param {Array<[number, EdsEntry]>} subs - [subIndex, entry] pairs.
  * @param {string} [storageLocation]
- * @returns {object}
+ * @returns {EdsEntry}
  */
 function _container(parameterName, objectType, subs, storageLocation) {
     const entry = { parameterName, objectType, subObjects: Object.fromEntries(subs) };
@@ -46,7 +48,7 @@ function _container(parameterName, objectType, subs, storageLocation) {
 /**
  * Create sub-index 0 ("Highest sub-index supported") for a container.
  * @param {string} defaultValue
- * @returns {object}
+ * @returns {EdsEntry}
  */
 function _sub0(defaultValue) {
     return _var('Highest sub-index supported', DataType.UNSIGNED8, AccessType.READ_ONLY, defaultValue);
@@ -56,7 +58,7 @@ function _sub0(defaultValue) {
  * Build the communication-profile objects of CANopenNode's
  * example/DS301_profile.eds: every CiA 301 object that CANopenNode uses,
  * with 4 RPDOs and 4 TPDOs.
- * @returns {object} Index-keyed objects dictionary.
+ * @returns {Record<number, EdsEntry>} Index-keyed objects dictionary.
  */
 function _createDs301Objects() {
     const U8 = DataType.UNSIGNED8;
@@ -159,8 +161,8 @@ function _createDs301Objects() {
  * profile of CANopenNode's example/DS301_profile.eds (see
  * _createDs301Objects). The result exports to an OD.h/OD.c that builds
  * against CANopenNode's default configuration.
- * @param {string} [productName]
- * @returns {object} EdsModel plain object.
+ * @param {string} [productName] - product name (default 'New Device').
+ * @returns {EdsModel} EdsModel plain object.
  */
 function createEmptyEds(productName = 'New Device') {
     const now = new Date();
@@ -255,7 +257,7 @@ const CATEGORIES = [
 /**
  * Create a minimal VAR entry.
  * @param {string} [parameterName]
- * @returns {object}
+ * @returns {EdsEntry}
  */
 function createVarEntry(parameterName = 'New Object') {
     return {
@@ -271,7 +273,7 @@ function createVarEntry(parameterName = 'New Object') {
 /**
  * Create a minimal ARRAY entry with a sub-index 0 "Max sub-index" slot.
  * @param {string} [parameterName]
- * @returns {object}
+ * @returns {EdsEntry}
  */
 function createArrayEntry(parameterName = 'New Array') {
     return {
@@ -293,7 +295,7 @@ function createArrayEntry(parameterName = 'New Array') {
 /**
  * Create a minimal RECORD entry with a sub-index 0 slot.
  * @param {string} [parameterName]
- * @returns {object}
+ * @returns {EdsEntry}
  */
 function createRecordEntry(parameterName = 'New Record') {
     return {
@@ -315,7 +317,7 @@ function createRecordEntry(parameterName = 'New Record') {
 /**
  * Create a minimal sub-entry (VAR) suitable for use inside an ARRAY or RECORD.
  * @param {string} [parameterName]
- * @returns {object}
+ * @returns {EdsEntry}
  */
 function createSubEntry(parameterName = 'Sub-object') {
     return {
@@ -330,7 +332,7 @@ function createSubEntry(parameterName = 'Sub-object') {
 
 /**
  * Count the number of RX and TX PDOs in an object dictionary.
- * @param {object} objects
+ * @param {Record<number, EdsEntry>} objects - objects by index.
  * @returns {{ rx: number, tx: number }}
  */
 function countRxTxPdo(objects) {

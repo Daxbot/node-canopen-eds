@@ -11,11 +11,70 @@ const { ObjectType, AccessType, DataType } = require('./types');
 const { parseEds }     = require('./parse');
 const { serializeEds } = require('./serialize');
 
+/** @import { EdsEntry, EdsModel } from './types' */
+
+/**
+ * The metadata to create an {@link Eds}.
+ * @typedef {object} EdsInfo
+ * @property {string} [fileName]
+ * @property {string|number} [fileVersion] - file version (default 1).
+ * @property {string|number} [fileRevision] - file revision (default 1).
+ * @property {string} [description]
+ * @property {Date} [creationDate] - creation date and time (default now).
+ * @property {string} [createdBy]
+ * @property {string} [vendorName]
+ * @property {number} [vendorNumber] - vendor-ID.
+ * @property {string} [productName]
+ * @property {number} [productNumber] - product code.
+ * @property {number} [revisionNumber]
+ * @property {string} [orderCode]
+ * @property {number[]} [baudRates] - supported baud rates in kbit/s.
+ * @property {boolean} [lssSupported]
+ */
+
+/**
+ * The flags of object 0x1001 (Error register).
+ * @typedef {object} ErrorRegisterFlags
+ * @property {boolean} [generic] - generic error.
+ * @property {boolean} [current] - current error.
+ * @property {boolean} [voltage] - voltage error.
+ * @property {boolean} [temperature] - temperature error.
+ * @property {boolean} [communication] - communication error.
+ * @property {boolean} [device] - device profile specific error.
+ * @property {boolean} [manufacturer] - manufacturer specific error.
+ */
+
+/**
+ * The data to create an RPDO or a TPDO.
+ * @typedef {object} PdoData
+ * @property {number} cobId - COB-ID used by the PDO.
+ * @property {number} [transmissionType] - transmission type (default 254).
+ * @property {number} [inhibitTime] - inhibit time in multiples of 100 μs (default 0).
+ * @property {number} [eventTime] - event timer in ms (default 0).
+ * @property {number} [syncStart] - SYNC start value (default 0).
+ * @property {Array<{ index: number, subIndex: number, size: number }>} [dataObjects] -
+ * objects to map. The size is the length of the mapped data in bits.
+ */
+
+/**
+ * A PDO that is valid, as its communication parameter and its mapping
+ * parameter give it.
+ * @typedef {object} PdoParameter
+ * @property {number} cobId - 11-bit COB-ID.
+ * @property {number} transmissionType - transmission type.
+ * @property {number} inhibitTime - inhibit time in multiples of 100 μs.
+ * @property {number} eventTime - event timer in ms.
+ * @property {number} syncStart - SYNC start value.
+ * @property {EdsEntry[]} dataObjects - mapped entries.
+ * @property {number} dataSize - size of the PDO data in bytes.
+ */
+
 // ─── Private utilities ────────────────────────────────────────────────────────
 
 /**
  * Parse a decimal or 0x-prefixed hex string/number to integer. @private
- * @param s
+ * @param {string|number|null|undefined} s
+ * @returns {number|undefined}
  */
 function _parseNum(s) {
     if (typeof s === 'number') {
@@ -33,8 +92,9 @@ function _parseNum(s) {
 
 /**
  * Format a number as a 0x-prefixed uppercase hex string. @private
- * @param n
- * @param padBytes
+ * @param {number} n
+ * @param {number} [padBytes]
+ * @returns {string}
  */
 function _hexStr(n, padBytes = 4) {
     return `0x${(n >>> 0).toString(16).toUpperCase().padStart(padBytes * 2, '0')}`;
@@ -42,7 +102,8 @@ function _hexStr(n, padBytes = 4) {
 
 /**
  * Format a Date to "h:mmAM/PM" (EDS time format). @private
- * @param d
+ * @param {Date} [d]
+ * @returns {string}
  */
 function _formatTime(d) {
     const dt = (d instanceof Date) ? d : new Date();
@@ -60,7 +121,8 @@ function _formatTime(d) {
 
 /**
  * Format a Date to "MM-DD-YYYY" (EDS date format). @private
- * @param d
+ * @param {Date} [d]
+ * @returns {string}
  */
 function _formatDate(d) {
     const dt = (d instanceof Date) ? d : new Date();
@@ -96,10 +158,11 @@ function _parseDate(time, date) {
 
 /**
  * Build a minimal VAR plain-object entry. @private
- * @param parameterName
- * @param dataType
- * @param accessType
- * @param defaultValue
+ * @param {string} parameterName
+ * @param {DataType} dataType
+ * @param {AccessType} accessType
+ * @param {string|number} [defaultValue]
+ * @returns {EdsEntry}
  */
 function _varEntry(parameterName, dataType, accessType, defaultValue) {
     const e = { parameterName, objectType: ObjectType.VAR, dataType, accessType, pdoMapping: false };
@@ -112,9 +175,10 @@ function _varEntry(parameterName, dataType, accessType, defaultValue) {
 /**
  * Ensure an ARRAY entry exists at `objects[index]`, creating it with a
  * sub-index 0 "Max sub-index" entry if absent. Returns the subObjects map.
- * @param objects
- * @param index
- * @param parameterName
+ * @param {Record<number, EdsEntry>} objects
+ * @param {number} index
+ * @param {string} parameterName
+ * @returns {Record<number, EdsEntry>}
  * @private
  */
 function _ensureArray(objects, index, parameterName) {
@@ -133,7 +197,7 @@ function _ensureArray(objects, index, parameterName) {
 /**
  * Update the "Max sub-index" (sub-index 0) of a subObjects map to reflect
  * the highest occupied non-zero sub-index.
- * @param subs
+ * @param {Record<number, EdsEntry>} subs
  * @private
  */
 function _updateMaxSub(subs) {
@@ -143,16 +207,16 @@ function _updateMaxSub(subs) {
 
 /**
  * Build the three sub-entries shared by SDO server and client parameter records.
- * @param objects
- * @param index
- * @param parameterName
- * @param sub1Label
- * @param sub1Val
- * @param sub2Label
- * @param sub2Val
- * @param sub3Label
- * @param sub3Val
- * @param options
+ * @param {Record<number, EdsEntry>} objects
+ * @param {number} index
+ * @param {string} parameterName
+ * @param {string} sub1Label
+ * @param {number} sub1Val
+ * @param {string} sub2Label
+ * @param {number} sub2Val
+ * @param {string} sub3Label
+ * @param {number} sub3Val
+ * @param {{ accessType?: AccessType, parameterName?: string }} options
  * @private
  */
 function _makeSdoRecord(objects, index, parameterName,
@@ -173,14 +237,14 @@ function _makeSdoRecord(objects, index, parameterName,
 
 /**
  * Build the comm + mapping objects for one PDO (RPDO or TPDO).
- * @param objects
- * @param commIndex
- * @param mapIndex
- * @param pdo
- * @param options
- * @param defaultCommName
- * @param defaultMapName
- * @param cobIdLabel
+ * @param {Record<number, EdsEntry>} objects
+ * @param {number} commIndex
+ * @param {number} mapIndex
+ * @param {PdoData} pdo
+ * @param {{ accessType?: AccessType, parameterName?: string|string[] }} options
+ * @param {string} defaultCommName
+ * @param {string} defaultMapName
+ * @param {string} cobIdLabel
  * @private
  */
 function _buildPdo(objects, commIndex, mapIndex, pdo, options,
@@ -241,9 +305,11 @@ function _buildPdo(objects, commIndex, mapIndex, pdo, options,
 
 /**
  * Errors generated due to an improper EDS configuration.
- * @param {string} message - error message.
  */
 class EdsError extends Error {
+    /**
+     * @param {string} [message] - error message.
+     */
     constructor(message) {
         super(message);
         this.name = this.constructor.name;
@@ -258,25 +324,17 @@ class EdsError extends Error {
  *
  * Pass a plain object to initialize from metadata, or an EDS INI string to
  * parse an existing file.
- * @param {object|string} [info] - initial metadata object or raw EDS text.
- * @param {string}  [info.fileName]
- * @param {string}  [info.fileVersion]
- * @param {string}  [info.fileRevision]
- * @param {string}  [info.description]
- * @param {Date}    [info.creationDate]
- * @param {string}  [info.createdBy]
- * @param {string}  [info.vendorName]
- * @param {number}  [info.vendorNumber]
- * @param {string}  [info.productName]
- * @param {number}  [info.productNumber]
- * @param {number}  [info.revisionNumber]
- * @param {string}  [info.orderCode]
- * @param {number[]} [info.baudRates] - supported baud rates.
- * @param {boolean} [info.lssSupported]
  * @see CiA306 "Electronic data sheet specification for CANopen"
  */
 class Eds {
+    /**
+     * @param {EdsInfo|string} [info] - initial metadata object or raw EDS text.
+     */
     constructor(info = {}) {
+        /**
+         * @type {EdsModel}
+         * @private
+         */
         this._model = {
             fileInfo: { edsVersion: '4.0' },
             deviceInfo: {
@@ -290,6 +348,10 @@ class Eds {
             comments:   [],
             objects:    {},
         };
+        /**
+         * @type {Record<string, EdsEntry[]>}
+         * @private
+         */
         this._nameLookup = {};
 
         if (typeof info === 'string') {
@@ -368,7 +430,7 @@ class Eds {
      * objects. This is the shape that parseEds returns and that serializeEds
      * takes. It is the live model, not a copy, so a change to it changes this
      * Eds.
-     * @type {object}
+     * @type {EdsModel}
      */
     get model() {
         return this._model;
@@ -416,7 +478,7 @@ class Eds {
 
     /**
      * Returns an iterator over the numeric object indices, sorted ascending.
-     * @returns {Iterator<number>}
+     * @returns {IterableIterator<number>}
      */
     keys() {
         return Object.keys(this._model.objects)
@@ -427,7 +489,7 @@ class Eds {
 
     /**
      * Returns an iterator over the entry plain objects, sorted by index.
-     * @returns {Iterator<object>}
+     * @returns {IterableIterator<EdsEntry>}
      */
     values() {
         return Object.keys(this._model.objects)
@@ -439,7 +501,7 @@ class Eds {
 
     /**
      * Returns an iterator over [index, entry] pairs, sorted by index.
-     * @returns {Iterator<[number, object]>}
+     * @returns {IterableIterator<[number, EdsEntry]>}
      */
     entries() {
         return Object.keys(this._model.objects)
@@ -692,7 +754,7 @@ class Eds {
     /**
      * Get all entries whose parameterName matches the given string.
      * @param {string} name
-     * @returns {object[]}
+     * @returns {EdsEntry[]}
      */
     findEntry(name) {
         return this._nameLookup[name] || [];
@@ -701,7 +763,8 @@ class Eds {
     /**
      * Get an entry by numeric index or by parameter name.
      * @param {number|string} index - numeric index or parameter name.
-     * @returns {object|undefined}
+     * @returns {EdsEntry|undefined} the entry. A name gives the first entry
+     * that has it.
      */
     getEntry(index) {
         if (typeof index === 'string') {
@@ -720,8 +783,8 @@ class Eds {
      * For ARRAY/RECORD types, `subObjects` is initialized with a sub-index 0
      * ("Max sub-index") entry if not already present in `data`.
      * @param {number} index - object index.
-     * @param {object} data  - entry fields (parameterName, objectType, …).
-     * @returns {object} the stored entry.
+     * @param {EdsEntry} data  - entry fields (parameterName, objectType, …).
+     * @returns {EdsEntry} the stored entry.
      */
     addEntry(index, data) {
         if (typeof index !== 'number') {
@@ -753,7 +816,7 @@ class Eds {
     /**
      * Remove an entry from the object dictionary.
      * @param {number} index
-     * @returns {object} the removed entry.
+     * @returns {EdsEntry} the removed entry.
      */
     removeEntry(index) {
         const entry = this.getEntry(index);
@@ -770,7 +833,7 @@ class Eds {
      * Get a sub-entry by index and sub-index.
      * @param {number|string} index
      * @param {number} subIndex
-     * @returns {object|null}
+     * @returns {EdsEntry|null}
      */
     getSubEntry(index, subIndex) {
         const entry = this.getEntry(index);
@@ -787,8 +850,8 @@ class Eds {
      * Add a new sub-entry.
      * @param {number} index
      * @param {number} subIndex
-     * @param {object} data
-     * @returns {object} the stored sub-entry.
+     * @param {EdsEntry} data
+     * @returns {EdsEntry} the stored sub-entry.
      */
     addSubEntry(index, subIndex, data) {
         const entry = this.getEntry(index);
@@ -844,7 +907,7 @@ class Eds {
      * Pass a raw number to set the whole register, or an object with boolean
      * flag fields (generic, current, voltage, temperature, communication,
      * device, manufacturer) to set individual bits.
-     * @param {number|object} flags
+     * @param {number|ErrorRegisterFlags} flags
      */
     setErrorRegister(flags) {
         let obj = this.getEntry(0x1001);
@@ -1048,6 +1111,7 @@ class Eds {
      * Set object 0x1005 [bit 30] - Sync generation enable.
      * @param {boolean} enable
      * @param {object} [options]
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     setSyncGenerationEnable(enable, options = {}) {
         const obj = this._getOrCreateCobId(0x1005, 'COB-ID SYNC', options.accessType);
@@ -1201,6 +1265,7 @@ class Eds {
      * Set object 0x1012 [bit 30] - Time producer enable.
      * @param {boolean} enable
      * @param {object} [options]
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     setTimeProducerEnable(enable, options = {}) {
         const obj = this._getOrCreateCobId(0x1012, 'COB-ID TIME', options.accessType);
@@ -1221,6 +1286,7 @@ class Eds {
      * Set object 0x1012 [bit 31] - Time consumer enable.
      * @param {boolean} enable
      * @param {object} [options]
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     setTimeConsumerEnable(enable, options = {}) {
         const obj = this._getOrCreateCobId(0x1012, 'COB-ID TIME', options.accessType);
@@ -1241,6 +1307,7 @@ class Eds {
      * Set object 0x1014 - COB-ID EMCY.
      * @param {number} cobId
      * @param {object} [options]
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     setEmcyCobId(cobId, options = {}) {
         const obj = this._getOrCreateCobId(0x1014, 'COB-ID EMCY', options.accessType);
@@ -1261,6 +1328,7 @@ class Eds {
      * Set object 0x1014 [bit 31] - EMCY valid.
      * @param {boolean} valid
      * @param {object} [options]
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     setEmcyValid(valid, options = {}) {
         const obj = this._getOrCreateCobId(0x1014, 'COB-ID EMCY', options.accessType);
@@ -1627,6 +1695,9 @@ class Eds {
      * @param {number} [cobIdTx]
      * @param {number} [cobIdRx]
      * @param {object} [options]
+     * @param {number} [options.index] - index of the new object. The default is the first free index.
+     * @param {string} [options.parameterName] - name of the new object.
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     addSdoServerParameter(deviceId, cobIdTx = 0x580, cobIdRx = 0x600, options = {}) {
         if (deviceId < 0 || deviceId > 0x7F) {
@@ -1698,6 +1769,9 @@ class Eds {
      * @param {number} [cobIdTx]
      * @param {number} [cobIdRx]
      * @param {object} [options]
+     * @param {number} [options.index] - index of the new object. The default is the first free index.
+     * @param {string} [options.parameterName] - name of the new object.
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     addSdoClientParameter(deviceId, cobIdTx = 0x600, cobIdRx = 0x580, options = {}) {
         if (!deviceId || deviceId < 1 || deviceId > 0x7F) {
@@ -1746,7 +1820,7 @@ class Eds {
 
     /**
      * Get RPDO communication/mapping parameters (0x1400–0x15FF).
-     * @returns {Array<object>}
+     * @returns {PdoParameter[]}
      */
     getReceivePdos() {
         const result = [];
@@ -1765,8 +1839,12 @@ class Eds {
 
     /**
      * Add an RPDO communication/mapping parameter.
-     * @param {object} pdo
+     * @param {PdoData} pdo
      * @param {object} [options]
+     * @param {number} [options.index] - index of the new object. The default is the first free index.
+     * @param {string|string[]} [options.parameterName] - name of the communication parameter, or the names
+     * of the communication parameter and the mapping parameter.
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     addReceivePdo(pdo, options = {}) {
         const objects = this._model.objects;
@@ -1826,7 +1904,7 @@ class Eds {
 
     /**
      * Get TPDO communication/mapping parameters (0x1800–0x19FF).
-     * @returns {Array<object>}
+     * @returns {PdoParameter[]}
      */
     getTransmitPdos() {
         const result = [];
@@ -1844,8 +1922,12 @@ class Eds {
 
     /**
      * Add a TPDO communication/mapping parameter.
-     * @param {object} pdo
+     * @param {PdoData} pdo
      * @param {object} [options]
+     * @param {number} [options.index] - index of the new object. The default is the first free index.
+     * @param {string|string[]} [options.parameterName] - name of the communication parameter, or the names
+     * of the communication parameter and the mapping parameter.
+     * @param {AccessType} [options.accessType] - access type of a new entry (default rw).
      */
     addTransmitPdo(pdo, options = {}) {
         const objects = this._model.objects;
@@ -1914,7 +1996,7 @@ class Eds {
     }
 
     /**
-     * @param entry
+     * @param {EdsEntry} entry
      * @private
      */
     _registerName(entry) {
@@ -1930,7 +2012,7 @@ class Eds {
     }
 
     /**
-     * @param entry
+     * @param {EdsEntry} entry
      * @private
      */
     _unregisterName(entry) {
@@ -1950,7 +2032,7 @@ class Eds {
     /**
      * Update the "Max sub-index" (sub-index 0) of a subObjects map to reflect
      * the highest occupied non-zero sub-index.
-     * @param subObjects
+     * @param {Record<number, EdsEntry>} subObjects
      * @private
      */
     _updateMaxSubIndex(subObjects) {
@@ -1962,9 +2044,10 @@ class Eds {
 
     /**
      * Get or create a VAR UINT32 entry used for COB-ID fields.
-     * @param index
-     * @param parameterName
-     * @param accessType
+     * @param {number} index
+     * @param {string} parameterName
+     * @param {AccessType} [accessType]
+     * @returns {EdsEntry}
      * @private
      */
     _getOrCreateCobId(index, parameterName, accessType) {
@@ -1984,7 +2067,8 @@ class Eds {
     /**
      * Return the defaultValue of a COB-ID entry as an unsigned 32-bit integer,
      * or null if the entry does not exist.
-     * @param index
+     * @param {number} index
+     * @returns {number|null}
      * @private
      */
     _getCobIdBits(index) {
@@ -1995,7 +2079,8 @@ class Eds {
     /**
      * Parse an SDO parameter record entry.
      * Returns [cobIdRx, cobIdTx, deviceId] or null.
-     * @param entry
+     * @param {EdsEntry} entry
+     * @returns {[number, number, number]|null}
      * @private
      */
     _parseSdoParameter(entry) {
@@ -2028,7 +2113,7 @@ class Eds {
      * Parse a PDO communication + mapping parameter pair into a structured
      * object.  Returns undefined if the PDO is marked invalid (COB-ID bit 31).
      * @param {number} commIndex - index of the communication parameter object.
-     * @returns {object|undefined}
+     * @returns {PdoParameter|undefined}
      * @private
      */
     _parsePdo(commIndex) {

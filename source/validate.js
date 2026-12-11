@@ -16,6 +16,19 @@ const {
 } = require('./types');
 const { getTxPdos, getRxPdos } = require('./pdo');
 
+/** @import { EdsEntry, EdsModel } from './types' */
+/** @import { ModelPdo, PdoMappingValue } from './pdo' */
+
+/**
+ * Callback that records one finding.
+ * @callback AddFinding
+ * @param {'error'|'warning'} severity
+ * @param {number|null} index - object index, or null for the whole file.
+ * @param {number|null} subIndex - sub-index, or null for the whole object.
+ * @param {string} message
+ * @returns {void}
+ */
+
 /**
  * One validation finding.
  * @typedef {object} Finding
@@ -47,7 +60,7 @@ const PDO_MAX_MAPPINGS = 64;
  * The checks cover object and sub-index ranges, sub-index 0 of containers,
  * data types, access types, default values and limits, PDO mappings, and
  * PDO COB-IDs.
- * @param {object} model - EdsModel plain object, as parseEds returns it.
+ * @param {EdsModel} model - EdsModel plain object, as parseEds returns it.
  * @returns {Array<Finding>} findings sorted by index and sub-index.
  */
 function validateEds(model) {
@@ -82,10 +95,10 @@ function validateEds(model) {
 
 /**
  * Check one object and its sub-objects.
- * @param {object} objects - objects dictionary.
+ * @param {Record<number, EdsEntry>} objects - objects dictionary.
  * @param {number} index
- * @param {object} entry
- * @param {Function} add - finding callback.
+ * @param {EdsEntry} entry
+ * @param {AddFinding} add - finding callback.
  * @private
  */
 function _checkEntry(objects, index, entry, add) {
@@ -164,8 +177,8 @@ function _checkEntry(objects, index, entry, add) {
  * Check one VAR: data type, access type, default value and limits.
  * @param {number} index
  * @param {number|null} subIndex
- * @param {object} entry
- * @param {Function} add - finding callback.
+ * @param {EdsEntry} entry
+ * @param {AddFinding} add - finding callback.
  * @private
  */
 function _checkVar(index, subIndex, entry, add) {
@@ -291,9 +304,9 @@ function _parseInteger(raw) {
 
 /**
  * Check the TPDOs or RPDOs: mapping targets, bit length, and COB-IDs.
- * @param {object} objects - objects dictionary.
+ * @param {Record<number, EdsEntry>} objects - objects dictionary.
  * @param {boolean} isRx
- * @param {Function} add - finding callback.
+ * @param {AddFinding} add - finding callback.
  * @private
  */
 function _checkPdos(objects, isRx, add) {
@@ -343,12 +356,12 @@ function _checkPdos(objects, isRx, add) {
 
 /**
  * Check one PDO mapping entry.
- * @param {object} objects - objects dictionary.
+ * @param {Record<number, EdsEntry>} objects - objects dictionary.
  * @param {boolean} isRx
- * @param {object} pdo - PDO from getTxPdos or getRxPdos.
+ * @param {ModelPdo} pdo - PDO from getTxPdos or getRxPdos.
  * @param {number} slot - mapping sub-index.
- * @param {{index: number, subIndex: number, bits: number}} m - the mapping.
- * @param {Function} add - finding callback.
+ * @param {PdoMappingValue} m - the mapping.
+ * @param {AddFinding} add - finding callback.
  * @private
  */
 function _checkMapping(objects, isRx, pdo, slot, m, add) {

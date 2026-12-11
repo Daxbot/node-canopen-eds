@@ -8,13 +8,16 @@
 
 const { ObjectType } = require('./types');
 
+/** @import { EdsEntry, EdsFileInfo, EdsDeviceInfo, EdsModel } from './types' */
+
 const EOL = '\r\n';
 
 // ─── Formatting helpers ───────────────────────────────────────────────────────
 
 /**
- * @param n
+ * @param {number} n
  * @param {number} [pad=0]
+ * @returns {string}
  * @private
  */
 function _hexPad(n, pad = 0) {
@@ -22,7 +25,8 @@ function _hexPad(n, pad = 0) {
 }
 
 /**
- * @param v
+ * @param {*} v
+ * @returns {'0'|'1'}
  * @private
  */
 function _boolNum(v) {
@@ -30,7 +34,8 @@ function _boolNum(v) {
 }
 
 /**
- * @param {...any} parts
+ * @param {...(string|null|undefined)} parts
+ * @returns {string}
  * @private
  */
 function _lines(...parts) {
@@ -39,7 +44,8 @@ function _lines(...parts) {
 
 /**
  *
- * @param d
+ * @param {Date|string|number} [d]
+ * @returns {string}
  */
 function _formatDate(d) {
     const dt = d ? new Date(d) : new Date();
@@ -50,7 +56,8 @@ function _formatDate(d) {
 
 /**
  *
- * @param d
+ * @param {Date|string|number} [d]
+ * @returns {string}
  */
 function _formatTime(d) {
     const dt = d ? new Date(d) : new Date();
@@ -69,7 +76,8 @@ function _formatTime(d) {
 // ─── Section writers ──────────────────────────────────────────────────────────
 
 /**
- * @param fileInfo
+ * @param {EdsFileInfo} fileInfo
+ * @returns {string}
  * @private
  */
 function _writeFileInfo(fileInfo) {
@@ -92,7 +100,8 @@ function _writeFileInfo(fileInfo) {
 }
 
 /**
- * @param deviceInfo
+ * @param {EdsDeviceInfo} deviceInfo
+ * @returns {string}
  * @private
  */
 function _writeDeviceInfo(deviceInfo) {
@@ -125,7 +134,8 @@ function _writeDeviceInfo(deviceInfo) {
 }
 
 /**
- * @param dummyUsage
+ * @param {Record<string, boolean|number>|undefined} dummyUsage
+ * @returns {string}
  * @private
  */
 function _writeDummyUsage(dummyUsage) {
@@ -137,7 +147,8 @@ function _writeDummyUsage(dummyUsage) {
 }
 
 /**
- * @param comments
+ * @param {string[]|undefined} comments
+ * @returns {string}
  * @private
  */
 function _writeComments(comments) {
@@ -148,8 +159,9 @@ function _writeComments(comments) {
 }
 
 /**
- * @param label
- * @param indices
+ * @param {string} label
+ * @param {number[]} indices
+ * @returns {string}
  * @private
  */
 function _writeObjectList(label, indices) {
@@ -159,8 +171,9 @@ function _writeObjectList(label, indices) {
 }
 
 /**
- * @param hexKey
- * @param entry
+ * @param {string} hexKey
+ * @param {EdsEntry} entry
+ * @returns {string}
  * @private
  */
 function _writeEntrySection(hexKey, entry) {
@@ -219,8 +232,9 @@ function _writeEntrySection(hexKey, entry) {
 }
 
 /**
- * @param idx
- * @param entry
+ * @param {number} idx
+ * @param {EdsEntry} entry
+ * @returns {string}
  * @private
  */
 function _writeObjectSection(idx, entry) {
@@ -252,7 +266,7 @@ function _writeObjectSection(idx, entry) {
 
 /**
  * Serialize an EdsModel plain object to EDS INI text.
- * @param {object} model - EdsModel as returned by {@link parseEds} or built by the editor.
+ * @param {EdsModel} model - EdsModel as returned by {@link parseEds} or built by the editor.
  * @returns {string} EDS file content (CRLF line endings, per CiA 306).
  */
 function serializeEds(model) {

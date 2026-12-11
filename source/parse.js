@@ -9,12 +9,15 @@
 const { parse: parseIni } = require('ini');
 const { ObjectType, AccessType } = require('./types');
 
+/** @import { EdsEntry, EdsFileInfo, EdsDeviceInfo, EdsModel } from './types' */
+
 // ─── INI helpers ──────────────────────────────────────────────────────────────
 
 /**
  * Parse an INI string into a case-normalised section map.
  * Keys within sections are lowercased for predictable lookups.
- * @param text
+ * @param {string} text
+ * @returns {Record<string, Record<string, string>>}
  * @private
  */
 function _parseEdsIni(text) {
@@ -41,7 +44,8 @@ function _parseEdsIni(text) {
 
 /**
  * Parse a decimal or 0x-prefixed hex string to number, or return undefined. @private
- * @param s
+ * @param {string|number|null|undefined} s
+ * @returns {number|undefined}
  */
 function _parseNum(s) {
     if (s === undefined || s === null || s === '') {
@@ -56,7 +60,8 @@ function _parseNum(s) {
 
 /**
  * Parse a "0"/"1"/true/false value to boolean. @private
- * @param s
+ * @param {string|boolean|null|undefined} s
+ * @returns {boolean|undefined}
  */
 function _parseBool(s) {
     if (s === undefined || s === null) {
@@ -71,7 +76,8 @@ function _parseBool(s) {
 // ─── Section parsers ──────────────────────────────────────────────────────────
 
 /**
- * @param section
+ * @param {Record<string, string>} section
+ * @returns {EdsEntry}
  * @private
  */
 function _parseEntry(section) {
@@ -109,7 +115,8 @@ function _parseEntry(section) {
 }
 
 /**
- * @param section
+ * @param {Record<string, string>|undefined} section
+ * @returns {number[]}
  * @private
  */
 function _collectIndexList(section) {
@@ -130,7 +137,8 @@ function _collectIndexList(section) {
 }
 
 /**
- * @param sections
+ * @param {Record<string, Record<string, string>>} sections
+ * @returns {EdsFileInfo}
  * @private
  */
 function _parseFileInfo(sections) {
@@ -151,7 +159,8 @@ function _parseFileInfo(sections) {
 }
 
 /**
- * @param sections
+ * @param {Record<string, Record<string, string>>} sections
+ * @returns {EdsDeviceInfo}
  * @private
  */
 function _parseDeviceInfo(sections) {
@@ -183,7 +192,8 @@ function _parseDeviceInfo(sections) {
 }
 
 /**
- * @param sections
+ * @param {Record<string, Record<string, string>>} sections
+ * @returns {Record<string, boolean>}
  * @private
  */
 function _parseDummyUsage(sections) {
@@ -199,7 +209,8 @@ function _parseDummyUsage(sections) {
 }
 
 /**
- * @param sections
+ * @param {Record<string, Record<string, string>>} sections
+ * @returns {string[]}
  * @private
  */
 function _parseComments(sections) {
@@ -221,7 +232,7 @@ function _parseComments(sections) {
  * stored in the EDS file (dates as "MM-DD-YYYY" strings, vendor numbers as
  * "0x..." strings, baud rates as booleans per rate).
  * @param {string} text - raw EDS file content.
- * @returns {object} EdsModel plain object.
+ * @returns {EdsModel} EdsModel plain object.
  */
 function parseEds(text) {
     const sections = _parseEdsIni(text);
