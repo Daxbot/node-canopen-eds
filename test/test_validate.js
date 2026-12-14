@@ -193,4 +193,14 @@ describe('validateEds', function () {
         model.objects = writePdoToObjects(model.objects, { ...pdo2, cobId: pdo1.cobId, disabled: true }, false);
         expect(check(model).errors).to.deep.equal([]);
     });
+
+    it('does not compare PDOs that have no default COB-ID', function () {
+        const model = baseModel();
+        model.objects[0x1800].subObjects[1].defaultValue = '';
+        model.objects[0x1801].subObjects[1].defaultValue = '';
+
+        const { errors, warnings } = check(model);
+        expect(errors).to.deep.equal([]);
+        expect(warnings.join()).to.contain('TPDO 1 has no default COB-ID');
+    });
 });

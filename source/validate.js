@@ -345,8 +345,11 @@ function _checkPdos(objects, isRx, add) {
             add('error', pdo.mappingIndex, null, `${label} maps ${bits} bits, the maximum is 64`);
         }
 
-        if (!pdo.disabled) {
-            const raw = String(objects[pdo.commIndex].subObjects?.[1]?.defaultValue ?? '');
+        const raw = String(objects[pdo.commIndex].subObjects?.[1]?.defaultValue ?? '').trim();
+        if (raw === '') {
+            // An empty entry has no value (CiA 306 §4.3). It is not COB-ID 0.
+            add('warning', pdo.commIndex, 1, `${label} has no default COB-ID`);
+        } else if (!pdo.disabled) {
             const key = `${/\$NODEID/i.test(raw) ? '$NODEID+' : ''}${pdo.cobId}`;
             if (cobIds.has(key)) {
                 add('error', pdo.commIndex, 1,
